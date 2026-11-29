@@ -9,6 +9,7 @@
 
 namespace App\Repository;
 
+use App\Doctrine\NullOrdering;
 use App\Entity\Team;
 use App\Entity\TeamMember;
 use App\Entity\User;
@@ -184,7 +185,7 @@ class TeamRepository extends EntityRepository
             $qb->setParameter('user', $query->getUsers());
         }
 
-        $qb->addOrderBy($orderBy, $query->getOrder());
+        NullOrdering::addOrderBy($qb, $orderBy, $query->getOrder());
 
         if (!empty($query->getSearchTerm())) {
             $qb->andWhere(
