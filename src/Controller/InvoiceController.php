@@ -306,7 +306,7 @@ final class InvoiceController extends AbstractController
     {
         $invoice = null;
 
-        if (null !== ($id = $request->query->get('id'))) {
+        if (null !== ($id = $request->query->get('id')) && Identifier::isValid($id)) {
             $invoice = $invoiceRepository->find($id);
             if ($invoice instanceof Invoice && !$this->isGranted('view_invoice', $invoice)) {
                 throw $this->createAccessDeniedException('User tried to download invoice: ' . $id);
