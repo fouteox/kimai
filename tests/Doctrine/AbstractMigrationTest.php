@@ -11,7 +11,9 @@ namespace App\Tests\Doctrine;
 
 use App\Doctrine\AbstractMigration;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\Exception\AbortMigration;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\NullLogger;
@@ -60,5 +62,22 @@ class AbstractMigrationTest extends KernelTestCase
         // throws if the platform or schema is not supported
         $migration->preUp($connection->createSchemaManager()->introspectSchema());
         self::assertCount(0, $migration->getSql());
+    }
+
+    public function testPreUpRejectsEmptyPostgreSQLDatabase(): void
+    {
+        $connection = $this->getConnection();
+        $migration = $this->createMigration($connection);
+
+        if (!$connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            // the migrations create the schema of new MySQL / MariaDB databases
+            $migration->preUp(new Schema());
+            self::assertCount(0, $migration->getSql());
+
+            return;
+        }
+
+        $this->expectException(AbortMigration::class);
+        $migration->preUp(new Schema());
     }
 }
