@@ -9,6 +9,7 @@
 
 namespace App\API;
 
+use App\Doctrine\Identifier;
 use App\Entity\Invoice;
 use App\Entity\InvoiceMeta;
 use App\Entity\InvoiceTemplate;
@@ -105,7 +106,7 @@ final class InvoiceController extends BaseApiController
      */
     #[IsGranted('view_invoice', 'invoice')]
     #[OA\Response(response: 200, description: 'Returns one invoice', content: new OA\JsonContent(ref: '#/components/schemas/Invoice'))]
-    #[Route(methods: ['GET'], path: '/{id}', name: 'get_invoice', requirements: ['id' => '\d+'])]
+    #[Route(methods: ['GET'], path: '/{id}', name: 'get_invoice', requirements: ['id' => Identifier::ROUTE_REQUIREMENT])]
     public function getAction(Invoice $invoice): Response
     {
         $view = new View($invoice, 200);
@@ -121,7 +122,7 @@ final class InvoiceController extends BaseApiController
     #[OA\Response(response: 200, description: 'Sets the value of configured custom-fields. You cannot create unknown custom-fields.', content: new OA\JsonContent(ref: '#/components/schemas/Invoice'))]
     #[OA\Parameter(name: 'id', description: 'Invoice ID to set the custom-fields for', in: 'path', required: true)]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(type: 'array', items: new OA\Items(new Model(type: InvoiceMeta::class))))]
-    #[Route(path: '/{id}/custom-fields', requirements: ['id' => '\d+'], methods: ['PATCH'])]
+    #[Route(path: '/{id}/custom-fields', requirements: ['id' => Identifier::ROUTE_REQUIREMENT], methods: ['PATCH'])]
     public function updateMetaFields(Invoice $invoice, Request $request, InvoiceService $invoiceService): Response
     {
         $invoiceService->loadMetaFields($invoice);
@@ -170,7 +171,7 @@ final class InvoiceController extends BaseApiController
     #[OA\Patch(description: 'Update an existing invoice, you can pass all or just a subset of all attributes', responses: [new OA\Response(response: 200, description: 'Returns the updated invoice', content: new OA\JsonContent(ref: '#/components/schemas/Invoice'))])]
     #[OA\RequestBody(required: true, content: new OA\JsonContent(ref: '#/components/schemas/InvoiceEditForm'))]
     #[OA\Parameter(name: 'id', description: 'Invoice ID to update', in: 'path', required: true)]
-    #[Route(path: '/{id}', name: 'patch_invoice', requirements: ['id' => '\d+'], methods: ['PATCH'])]
+    #[Route(path: '/{id}', name: 'patch_invoice', requirements: ['id' => Identifier::ROUTE_REQUIREMENT], methods: ['PATCH'])]
     public function patchAction(Invoice $invoice, Request $request, InvoiceService $invoiceService): Response
     {
         $statusBefore = $invoice->getStatus();
@@ -215,7 +216,7 @@ final class InvoiceController extends BaseApiController
             new OA\MediaType(mediaType: 'application/octet-stream', schema: new OA\Schema(type: 'string', format: 'binary')),
         ]
     )]
-    #[Route(path: '/{id}/download', name: 'download_invoice', requirements: ['id' => '\d+'], methods: ['GET'])]
+    #[Route(path: '/{id}/download', name: 'download_invoice', requirements: ['id' => Identifier::ROUTE_REQUIREMENT], methods: ['GET'])]
     public function downloadAction(Invoice $invoice, InvoiceService $invoiceService): Response
     {
         $file = $invoiceService->getInvoiceFile($invoice);
@@ -235,7 +236,7 @@ final class InvoiceController extends BaseApiController
     #[IsGranted('delete_invoice', 'invoice')]
     #[OA\Delete(description: 'Deletes the invoice and its generated document.', responses: [new OA\Response(response: 204, description: 'Empty')])]
     #[OA\Parameter(name: 'id', description: 'Invoice ID to delete', in: 'path', required: true)]
-    #[Route(path: '/{id}', name: 'delete_invoice', requirements: ['id' => '\d+'], methods: ['DELETE'])]
+    #[Route(path: '/{id}', name: 'delete_invoice', requirements: ['id' => Identifier::ROUTE_REQUIREMENT], methods: ['DELETE'])]
     public function deleteInvoice(Invoice $invoice, InvoiceService $invoiceService): Response
     {
         $invoiceService->deleteInvoice($invoice);
@@ -285,7 +286,7 @@ final class InvoiceController extends BaseApiController
     #[IsGranted('manage_invoice_template')]
     #[OA\Delete(description: 'Deletes an invoice template.', responses: [new OA\Response(response: 204, description: 'Empty')], x: ['internal' => true])]
     #[OA\Parameter(name: 'id', description: 'Invoice template ID to delete', in: 'path', required: true)]
-    #[Route(path: '/templates/{id}', name: 'delete_invoice_template', requirements: ['id' => '\d+'], methods: ['DELETE'])]
+    #[Route(path: '/templates/{id}', name: 'delete_invoice_template', requirements: ['id' => Identifier::ROUTE_REQUIREMENT], methods: ['DELETE'])]
     public function deleteTemplate(InvoiceTemplate $template, InvoiceTemplateRepository $templateRepository): Response
     {
         $templateRepository->removeTemplate($template);
