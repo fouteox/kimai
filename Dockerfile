@@ -72,6 +72,8 @@ RUN apk add --no-cache \
     # ldap
     openldap-dev \
     libldap \
+    # pdo_pgsql
+    libpq-dev \
     # zip
     libzip-dev \
     # xsl
@@ -85,6 +87,7 @@ RUN apt-get update && \
         libicu-dev \
         libpng-dev \
         libzip-dev \
+        libpq-dev \
         libxslt1-dev \
         libfreetype6-dev
 
@@ -106,6 +109,10 @@ RUN docker-php-ext-configure ldap && \
 # php extension pdo_mysql : 6.14s
 FROM ${BASE}-php-ext-base AS php-ext-pdo_mysql
 RUN docker-php-ext-install -j$(nproc) pdo_mysql
+
+# php extension pdo_pgsql
+FROM ${BASE}-php-ext-base AS php-ext-pdo_pgsql
+RUN docker-php-ext-install -j$(nproc) pdo_pgsql
 
 # php extension zip : 8.18s
 FROM ${BASE}-php-ext-base AS php-ext-zip
@@ -130,6 +137,7 @@ RUN apk add --no-cache \
         icu-data-full \
         libldap \
         libpng \
+        libpq \
         libzip \
         libxslt-dev \
         fcgi \
@@ -162,6 +170,7 @@ RUN apt-get update && \
         libicu76 \
         libldap-common \
         libpng16-16t64 \
+        libpq5 \
         libzip5 \
         libxslt1.1 \
         libfreetype6 \
@@ -203,6 +212,9 @@ COPY --from=php-ext-xsl /usr/local/lib/php/extensions/no-debug-non-zts-20250925/
 # PHP extension pdo_mysql
 COPY --from=php-ext-pdo_mysql /usr/local/etc/php/conf.d/docker-php-ext-pdo_mysql.ini /usr/local/etc/php/conf.d/docker-php-ext-pdo_mysql.ini
 COPY --from=php-ext-pdo_mysql /usr/local/lib/php/extensions/no-debug-non-zts-20250925/pdo_mysql.so /usr/local/lib/php/extensions/no-debug-non-zts-20250925/pdo_mysql.so
+# PHP extension pdo_pgsql
+COPY --from=php-ext-pdo_pgsql /usr/local/etc/php/conf.d/docker-php-ext-pdo_pgsql.ini /usr/local/etc/php/conf.d/docker-php-ext-pdo_pgsql.ini
+COPY --from=php-ext-pdo_pgsql /usr/local/lib/php/extensions/no-debug-non-zts-20250925/pdo_pgsql.so /usr/local/lib/php/extensions/no-debug-non-zts-20250925/pdo_pgsql.so
 # PHP extension zip
 COPY --from=php-ext-zip /usr/local/etc/php/conf.d/docker-php-ext-zip.ini /usr/local/etc/php/conf.d/docker-php-ext-zip.ini
 COPY --from=php-ext-zip /usr/local/lib/php/extensions/no-debug-non-zts-20250925/zip.so /usr/local/lib/php/extensions/no-debug-non-zts-20250925/zip.so
