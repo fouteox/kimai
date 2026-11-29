@@ -11,6 +11,7 @@ namespace App\Doctrine;
 
 use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\Platforms\MySQLPlatform;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration as BaseAbstractMigration;
 
@@ -34,7 +35,7 @@ abstract class AbstractMigration extends BaseAbstractMigration
      */
     public function preUp(Schema $schema): void
     {
-        $this->abortIfPlatformNotSupported();
+        $this->abortIfPlatformNotSupported($schema);
     }
 
     /**
@@ -42,7 +43,7 @@ abstract class AbstractMigration extends BaseAbstractMigration
      */
     public function preDown(Schema $schema): void
     {
-        $this->abortIfPlatformNotSupported();
+        $this->abortIfPlatformNotSupported($schema);
     }
 
     /**
@@ -50,12 +51,26 @@ abstract class AbstractMigration extends BaseAbstractMigration
      *
      * @throws Exception
      */
-    private function abortIfPlatformNotSupported(): void
+    private function abortIfPlatformNotSupported(Schema $schema): void
     {
         $platform = $this->connection->getDatabasePlatform();
-        if (!($platform instanceof MySQLPlatform)) {
-            $this->abortIf(true, 'Unsupported database platform: ' . \get_class($platform));
+
+        // MariaDBPlatform extends MySQLPlatform
+        if ($platform instanceof MySQLPlatform) {
+            return;
         }
+
+        if ($platform instanceof PostgreSQLPlatform) {
+            // migrations before PostgreSQL support contain MySQL syntax, they are marked as executed by the installer
+            $this->abortIf(
+                !$schema->hasTable('kimai2_users'),
+                'New PostgreSQL databases must be created with "bin/console kimai:install"'
+            );
+
+            return;
+        }
+
+        $this->abortIf(true, 'Unsupported database platform: ' . \get_class($platform));
     }
 
     protected function preventEmptyMigrationWarning(bool $always = true): void
