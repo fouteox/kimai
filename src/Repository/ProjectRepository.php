@@ -10,6 +10,7 @@
 namespace App\Repository;
 
 use App\Doctrine\Identifier;
+use App\Doctrine\NullOrdering;
 use App\Entity\Activity;
 use App\Entity\Project;
 use App\Entity\ProjectComment;
@@ -235,7 +236,7 @@ class ProjectRepository extends EntityRepository
                     $orderBy = 'p.' . $orderBy;
                     break;
             }
-            $qb->addOrderBy($orderBy, $order);
+            NullOrdering::addOrderBy($qb, $orderBy, $order);
         }
 
         if (!$query->isShowBoth()) {
