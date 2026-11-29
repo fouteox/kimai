@@ -71,10 +71,13 @@ abstract class AbstractResetCommand extends Command
             }
 
             try {
-                $command = $this->getApplication()->find('doctrine:migrations:migrate');
-                $cmdInput = new ArrayInput([]);
+                // creates the schema the same way as for new installations (migrations or PostgreSQL installer)
+                $command = $this->getApplication()->find('kimai:install');
+                $cmdInput = new ArrayInput(['--no-cache' => true]);
                 $cmdInput->setInteractive(false);
-                $command->run($cmdInput, $output);
+                if (0 !== $command->run($cmdInput, $output)) {
+                    throw new Exception('Failed creating the database schema.');
+                }
             } catch (Exception $ex) {
                 $io->error('Failed to execute a migrations: ' . $ex->getMessage());
 
