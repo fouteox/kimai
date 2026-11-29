@@ -424,15 +424,16 @@ class UserRepository extends EntityRepository implements UserLoaderInterface, Us
 
         try {
             if (null !== $replace) {
-                $qb = $em->createQueryBuilder();
-                $qb
-                    ->update(Timesheet::class, 't')
-                    ->set('t.user', ':replace')
-                    ->where('t.user = :delete')
-                    ->setParameter('delete', $delete->getId())
-                    ->setParameter('replace', $replace->getId())
-                    ->getQuery()
-                    ->execute();
+                // "user" is a reserved word (e.g. in PostgreSQL), but DQL never quotes join columns of associations
+                // in path expressions (see Doctrine\ORM\Query\SqlWalker::walkPathExpression()), so DBAL is used here
+                $connection = $em->getConnection();
+                $metadata = $em->getClassMetadata(Timesheet::class);
+                $userColumn = $connection->getDatabasePlatform()->quoteSingleIdentifier($metadata->getSingleAssociationJoinColumnName('user'));
+                $connection->executeStatement(
+                    \sprintf('UPDATE %s SET %s = ? WHERE %s = ?', $metadata->getTableName(), $userColumn, $userColumn),
+                    [$replace->getId(), $delete->getId()],
+                    [Types::INTEGER, Types::INTEGER],
+                );
 
                 $qb = $em->createQueryBuilder();
                 $qb
