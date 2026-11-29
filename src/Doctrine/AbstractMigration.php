@@ -61,7 +61,8 @@ abstract class AbstractMigration extends BaseAbstractMigration
     protected function preventEmptyMigrationWarning(bool $always = true): void
     {
         if ($always || \count($this->getSql()) === 0) {
-            $this->addSql('#prevent empty warning - no SQL to execute');
+            // a statement is required: some databases (e.g. PostgreSQL) reject queries that only contain a comment
+            $this->addSql('SELECT 1 -- prevent empty warning, no SQL to execute');
         }
     }
 

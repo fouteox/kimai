@@ -14,7 +14,7 @@ doctrine:
                 #schema_filter: ~^(?!(bundle_migration_|kimai2_sessions))~
                 url: '%env(DATABASE_URL)%'
                 driver: 'pdo_mysql'
-                charset: utf8mb4
+                # no "charset": DoctrineBundle uses "utf8mb4" for MySQL / MariaDB when none is configured
                 default_table_options:
                     charset: utf8mb4
                     collation: utf8mb4_unicode_ci
@@ -33,6 +33,9 @@ doctrine:
         enable_lazy_ghost_objects: true
         entity_managers:
             default:
+                # AUTO generated IDs use identity columns instead of sequences on PostgreSQL, like AUTO_INCREMENT on MySQL
+                identity_generation_preferences:
+                    Doctrine\DBAL\Platforms\PostgreSQLPlatform: identity
                 report_fields_where_declared: true
                 connection: default
                 naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
