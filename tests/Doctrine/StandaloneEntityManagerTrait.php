@@ -11,6 +11,7 @@ namespace App\Tests\Doctrine;
 
 use App\Doctrine\Extensions\Date;
 use App\Doctrine\Extensions\Day;
+use App\Doctrine\Extensions\JsonText;
 use App\Doctrine\Extensions\Month;
 use App\Doctrine\Extensions\Year;
 use Doctrine\DBAL\DriverManager;
@@ -33,6 +34,7 @@ trait StandaloneEntityManagerTrait
         $config->addCustomDatetimeFunction('day', Day::class);
         $config->addCustomDatetimeFunction('month', Month::class);
         $config->addCustomDatetimeFunction('year', Year::class);
+        $config->addCustomStringFunction('json_text', JsonText::class);
 
         // with a server version, no connection is opened
         $connection = DriverManager::getConnection([
