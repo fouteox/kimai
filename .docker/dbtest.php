@@ -6,8 +6,37 @@ $DATABASE_BASE = urldecode((string) getenv('DBTEST_NAME'));
 $DATABASE_PORT = (string) getenv('DBTEST_PORT');
 $DATABASE_USER = urldecode((string) getenv('DBTEST_USER'));
 $DATABASE_PASS = urldecode((string) getenv('DBTEST_PASS'));
+$DATABASE_SCHEME = (string) getenv('DBTEST_SCHEME') ?: 'mysql';
 
 echo "Testing DB:";
+
+if (str_starts_with($DATABASE_SCHEME, 'postgres') || $DATABASE_SCHEME === 'pgsql') {
+    try {
+        $pdo = new \PDO("pgsql:host=$DATABASE_HOST;dbname=$DATABASE_BASE;port=$DATABASE_PORT", "$DATABASE_USER", "$DATABASE_PASS", [
+            \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION
+        ]);
+    } catch(\Exception $ex) {
+        $message = $ex->getMessage();
+        if (stripos($message, 'database "' . $DATABASE_BASE . '" does not exist') !== false) {
+            // can be ignored, the database will be created by Kimai
+            return;
+        }
+        if (stripos($message, 'password authentication failed') !== false) {
+            // we can immediately stop here and show the error message
+            echo 'Access denied';
+            die(1);
+        }
+        if (stripos($message, 'Connection refused') !== false) {
+            // the startup script should retry it a couple of times
+            echo 'Connection refused';
+            die(5);
+        }
+        echo $message;
+        die(10);
+    }
+
+    return;
+}
 
 try {
     $pdo = new \PDO("mysql:host=$DATABASE_HOST;dbname=$DATABASE_BASE;port=$DATABASE_PORT", "$DATABASE_USER", "$DATABASE_PASS", [
