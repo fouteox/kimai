@@ -12,6 +12,8 @@ namespace App\Tests\API;
 use App\DataFixtures\UserFixtures;
 use App\Doctrine\Identifier;
 use App\Entity\User;
+use App\Form\ChoiceList\IdentifierRangeChoiceLoader;
+use App\Form\Extension\EntityIdentifierExtension;
 use App\Repository\Query\BaseFormTypeQuery;
 use App\Repository\UserRepository;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -23,6 +25,8 @@ use PHPUnit\Framework\Attributes\Group;
  */
 #[CoversClass(Identifier::class)]
 #[CoversClass(BaseFormTypeQuery::class)]
+#[CoversClass(IdentifierRangeChoiceLoader::class)]
+#[CoversClass(EntityIdentifierExtension::class)]
 #[Group('integration')]
 class InvalidIdentifierTest extends APIControllerBaseTestCase
 {
@@ -51,6 +55,32 @@ class InvalidIdentifierTest extends APIControllerBaseTestCase
         $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
         $client->request('GET', $url);
         self::assertSame($expectedStatus, $client->getResponse()->getStatusCode());
+    }
+
+    /**
+     * @return iterable<array{0: string, 1: array<string, mixed>}>
+     */
+    public static function getApiFormData(): iterable
+    {
+        $timesheet = ['project' => 1, 'activity' => 1, 'begin' => '2020-01-01T10:00:00', 'end' => '2020-01-01T11:00:00'];
+
+        yield ['/api/timesheets', array_merge($timesheet, ['project' => self::OUT_OF_RANGE])];
+        yield ['/api/timesheets', array_merge($timesheet, ['activity' => self::OUT_OF_RANGE])];
+        yield ['/api/timesheets', array_merge($timesheet, ['user' => self::OUT_OF_RANGE])];
+        yield ['/api/projects', ['name' => 'foo', 'customer' => self::OUT_OF_RANGE]];
+        yield ['/api/projects', ['name' => 'foo', 'customer' => '-2147483649']];
+        yield ['/api/activities', ['name' => 'foo', 'project' => self::OUT_OF_RANGE]];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    #[DataProvider('getApiFormData')]
+    public function testApiForm(string $url, array $data): void
+    {
+        $client = $this->getClientForAuthenticatedUser(User::ROLE_SUPER_ADMIN);
+        $this->request($client, $url, 'POST', [], json_encode($data, JSON_THROW_ON_ERROR));
+        self::assertSame(400, $client->getResponse()->getStatusCode());
     }
 
     /**
