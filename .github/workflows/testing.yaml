@@ -5,6 +5,7 @@ on:
     push:
         branches:
             - main
+            - postgres
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -95,7 +96,7 @@ jobs:
                     MAILER_URL: null://localhost
 
             -   name: Upload code coverage
-                if: matrix.php == '8.5'
+                if: matrix.php == '8.5' && github.repository == 'kimai/kimai'
                 uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
                 with:
                     token: ${{ secrets.CODECOV_TOKEN }}
