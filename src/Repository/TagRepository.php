@@ -9,6 +9,7 @@
 
 namespace App\Repository;
 
+use App\Doctrine\NullOrdering;
 use App\Entity\Tag;
 use App\Entity\Timesheet;
 use App\Repository\Paginator\QueryPaginator;
@@ -156,7 +157,7 @@ class TagRepository extends EntityRepository
             $qb->setParameter('visible', false, ParameterType::BOOLEAN);
         }
 
-        $qb->addOrderBy($orderBy, $query->getOrder());
+        NullOrdering::addOrderBy($qb, $orderBy, $query->getOrder());
 
         if ($query->hasSearchTerm()) {
             $helper = new SearchHelper(new SearchConfiguration(['tag.name']));

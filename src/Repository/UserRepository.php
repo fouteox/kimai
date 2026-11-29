@@ -10,6 +10,7 @@
 namespace App\Repository;
 
 use App\Doctrine\Identifier;
+use App\Doctrine\NullOrdering;
 use App\Entity\Invoice;
 use App\Entity\Team;
 use App\Entity\Timesheet;
@@ -306,7 +307,7 @@ class UserRepository extends EntityRepository implements UserLoaderInterface, Us
                     $orderBy = 'u.' . $orderBy;
                     break;
             }
-            $qb->addOrderBy($orderBy, $order);
+            NullOrdering::addOrderBy($qb, $orderBy, $order);
         }
 
         $this->addPermissionCriteria($qb, $query->getCurrentUser(), $query->getTeams());
