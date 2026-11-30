@@ -19,6 +19,7 @@ jobs:
     build:
         name: Docker images
         runs-on: ubuntu-latest
+        if: github.repository == 'kimai/kimai'
         steps:
             - name: Determine version
               env:
