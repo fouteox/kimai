@@ -8,7 +8,7 @@ Historique de la branche, du plus ancien au plus récent :
 
 1. le tag de release Kimai (par exemple `2.74.0`) ;
 2. un commit par étape PostgreSQL (« Validate entity IDs in routes » … « Run the test suite on PostgreSQL in CI ») ;
-3. un dernier commit propre au fork : ce fichier, l'image Docker, le déclenchement de la CI sur la branche et l'envoi de la couverture de code réservé à kimai/kimai (il échoue sans jeton Codecov).
+3. des commits propres au fork : ce fichier, les workflows de synchronisation et de release, l'image Docker, le déclenchement de la CI sur la branche et l'envoi de la couverture de code réservé à kimai/kimai (il échoue sans jeton Codecov).
 
 ## Image Docker
 
@@ -26,7 +26,7 @@ Si la release Kimai a changé depuis la dernière reconstruction de la branche, 
 
 ### Image au format linuxserver.io
 
-Le fork [fouteox/docker-kimai](https://github.com/fouteox/docker-kimai) construit l'image linuxserver.io sans la modifier (s6, `/config`, `PUID`/`PGID`, ports 80/443), avec seulement deux changements : le code vient de la **dernière release GitHub de ce dépôt** au lieu de kimai/kimai, et `php85-pdo_pgsql` est installé.
+Le fork [fouteox/docker-kimai](https://github.com/fouteox/docker-kimai) construit l'image linuxserver.io sans la modifier (s6, `/config`, `PUID`/`PGID`, ports 80/443), avec seulement deux changements : le code vient de la **dernière release GitHub de ce dépôt** (créée par `postgres-release.yaml`) au lieu de kimai/kimai, et `php85-pdo_pgsql` est installé.
 Elle est publiée en `ghcr.io/fouteox/kimai-linuxserver:latest` et `:<release>`. Avec elle, mettez le port dans `DATABASE_URL` (`…@postgres:5432/kimai…`) : son script attend la base sur 3306 quand l'URL n'en a pas.
 
 L'image s'utilise comme l'image officielle `kimai/kimai2`, seul `DATABASE_URL` change :
@@ -89,9 +89,32 @@ Restauration dans une base vide : `pg_restore -d kimai --no-owner kimai-AAAA-MM-
 
 Les migrations de Kimai ne sont pas transactionnelles : si l'une échoue au démarrage, la base peut rester à moitié migrée. La seule réparation sûre est de restaurer la sauvegarde.
 
-## Mettre la branche à jour pour une nouvelle release Kimai 2
+## Mises à jour automatiques
 
-À faire à chaque release v2 (le workflow Docker prévient quand une nouvelle release existe).
+Tout se fait seul, sauf en cas de conflit ou de migration incompatible :
+
+1. **`postgres-sync.yaml`** (chaque jour) cherche la dernière release Kimai **2.x**. Si elle est plus récente que la branche, il rebase `postgres` dessus, installe l'ancienne version sur un PostgreSQL 18 puis met à jour vers la nouvelle (les nouvelles migrations tournent donc sur PostgreSQL), vérifie le schéma, et pousse le résultat sur la branche `postgres-candidate`.
+2. Le workflow **Tests** tourne sur `postgres-candidate` (MySQL et PostgreSQL 18 / 19).
+3. **`postgres-release.yaml`**, si les tests passent : déplace `postgres` sur le commit testé, crée la release `X.Y.Z-postgres` (marquée « latest »), puis lance `docker-postgres.yaml` et le build de [fouteox/docker-kimai](https://github.com/fouteox/docker-kimai), qui fusionne d'abord les changements de linuxserver/docker-kimai.
+
+**Rien n'est poussé sur `postgres` tant qu'une étape échoue.** En cas de conflit de rebase ou de migration qui échoue sur PostgreSQL, le workflow s'arrête en rouge : GitHub t'envoie un e-mail, et le résumé du run liste les fichiers en conflit. Il faut alors faire le rebase à la main (section suivante), pousser `postgres`, puis lancer « PostgreSQL fork: release » à la main.
+Le build hebdomadaire des images continue avec la dernière release qui a fonctionné.
+
+Le résumé du run liste aussi les nouvelles migrations et les nouvelles routes avec paramètre sans `Identifier::ROUTE_REQUIREMENT` : jette un œil aux routes, elles ne bloquent rien.
+
+### Jeton à créer (une fois par an)
+
+GitHub interdit au jeton automatique des workflows de pousser des fichiers de workflow et de déclencher un autre dépôt. Il faut donc un jeton personnel :
+
+1. [Créer un fine-grained token](https://github.com/settings/personal-access-tokens/new) : propriétaire `fouteox`, dépôts `fouteox/kimai` et `fouteox/docker-kimai`, expiration 1 an.
+2. Permissions des dépôts : **Contents** en lecture / écriture, **Workflows** en lecture / écriture, **Actions** en lecture / écriture.
+3. L'ajouter comme secret `SYNC_TOKEN` dans les deux dépôts (Settings > Secrets and variables > Actions).
+
+Pour la première release (`2.74.0-postgres`), lance « PostgreSQL fork: release » à la main une fois le jeton en place.
+
+## Mettre la branche à jour à la main
+
+Seulement si le workflow automatique s'est arrêté sur un conflit.
 
 ```bash
 git remote add upstream https://github.com/kimai/kimai.git   # une seule fois
@@ -121,8 +144,7 @@ git rebase $NEW
   Une migration écrite avec l'API Schema (`$schema->getTable()`, `addColumn()`) fonctionne telle quelle. Une migration avec du SQL MySQL (accents graves, fonctions MySQL) échouera sur PostgreSQL : ajoutez avant le commit du fork un commit « Make migration VersionXXXX portable » qui la réécrit en SQL standard ou avec l'API Schema, en gardant exactement le même effet sur MySQL.
 
 - Poussez (`git push --force-with-lease origin postgres`). La CI du fork lance les tests MySQL et PostgreSQL 18 / 19 sur la branche. Attendez qu'elle soit verte.
-- Lancez le workflow Docker (« Run workflow »), qui publie aussi le tag `NEW-apache`.
-- Créez une release GitHub sur ce dépôt depuis la branche `postgres`, avec le tag `NEW-postgres` (par exemple `2.75.0-postgres`), marquée « latest ». Puis lancez « Build image (Kimai with PostgreSQL) » dans fouteox/docker-kimai, qui construit cette release.
+- Lancez « PostgreSQL fork: release » (« Run workflow ») : il crée la release `NEW-postgres` et lance les deux builds Docker.
 - **Testez la mise à jour sur une copie** avant la production : restaurez la dernière sauvegarde dans une base `kimai_test`, démarrez la nouvelle image dessus et vérifiez qu'elle démarre (les migrations tournent au démarrage).
 - Si quelque chose tourne mal : `git reset --hard backup/postgres-$OLD` et repoussez.
 
