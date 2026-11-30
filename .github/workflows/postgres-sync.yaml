@@ -1,0 +1,158 @@
+name: 'PostgreSQL fork: sync with Kimai release'
+
+# Fork only. Checks every day for a new Kimai 2 release. When there is one:
+# 1. rebases the postgres branch on the release tag (a conflict stops the workflow, nothing is pushed),
+# 2. installs the current postgres branch on PostgreSQL and upgrades it to the rebased branch, to run the new
+#    migrations on PostgreSQL (a MySQL-only migration stops the workflow, nothing is pushed),
+# 3. pushes the result to the postgres-candidate branch, which runs the full test suite ("Tests" workflow).
+# When the tests pass, postgres-release.yaml updates the postgres branch and creates the release.
+#
+# Requires the secret SYNC_TOKEN, see POSTGRESQL-FORK.md.
+
+on:
+    workflow_dispatch:
+        inputs:
+            release:
+                description: 'Kimai release to rebase on (default: latest 2.x release)'
+                required: false
+    schedule:
+        - cron: '13 5 * * *'
+
+concurrency:
+    group: postgres-sync
+    cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+    sync:
+        name: Rebase and test the upgrade
+        runs-on: ubuntu-latest
+        if: github.repository != 'kimai/kimai'
+        permissions:
+            contents: read
+        services:
+            postgres:
+                image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # 18.7
+                env:
+                    POSTGRES_PASSWORD: kimai
+                    POSTGRES_DB: kimai
+                ports:
+                    - 5432/tcp
+                options: --health-cmd="pg_isready -U postgres" --health-interval=10s --health-timeout=5s --health-retries=3
+        env:
+            APP_ENV: dev
+            APP_SECRET: postgres-sync-upgrade-test
+            MAILER_URL: null://localhost
+        steps:
+            -   name: Clone the postgres branch
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                with:
+                    ref: postgres
+                    fetch-depth: 0
+                    token: ${{ secrets.SYNC_TOKEN }}
+
+            -   name: Find versions
+                id: versions
+                env:
+                    GH_TOKEN: ${{ github.token }}
+                    INPUT_RELEASE: ${{ github.event.inputs.release }}
+                run: |
+                    current=$(sed -n "s/.*public const VERSION = '\(.*\)';.*/\1/p" src/Constants.php)
+                    if [ -n "$INPUT_RELEASE" ]; then
+                        latest="$INPUT_RELEASE"
+                    else
+                        # only Kimai 2 releases: this branch is based on Kimai 2
+                        latest=$(gh api --paginate 'repos/kimai/kimai/releases?per_page=100' --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' | grep -E '^2\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+                    fi
+                    if [[ ! $latest =~ ^2\.[0-9]+\.[0-9]+$ ]]; then
+                        echo "::error::Invalid Kimai release: ${latest}"
+                        exit 1
+                    fi
+                    echo "current=${current}" >> "$GITHUB_OUTPUT"
+                    echo "latest=${latest}" >> "$GITHUB_OUTPUT"
+                    if [ "$current" = "$latest" ] || [ "$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -1)" = "$current" ]; then
+                        echo "The postgres branch is up to date (Kimai ${current})." >> "$GITHUB_STEP_SUMMARY"
+                        echo "rebase=false" >> "$GITHUB_OUTPUT"
+                    else
+                        echo "Kimai ${latest} is available, the postgres branch is based on ${current}." >> "$GITHUB_STEP_SUMMARY"
+                        echo "rebase=true" >> "$GITHUB_OUTPUT"
+                    fi
+
+            -   name: Rebase on the new release
+                if: steps.versions.outputs.rebase == 'true'
+                id: rebase
+                env:
+                    CURRENT: ${{ steps.versions.outputs.current }}
+                    LATEST: ${{ steps.versions.outputs.latest }}
+                run: |
+                    git config user.name 'github-actions[bot]'
+                    git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                    git fetch --no-tags https://github.com/kimai/kimai.git "refs/tags/${CURRENT}:refs/tags/${CURRENT}" "refs/tags/${LATEST}:refs/tags/${LATEST}"
+                    echo "old_head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+                    if ! git rebase --onto "${LATEST}" "${CURRENT}" postgres; then
+                        {
+                            echo "### Rebase conflict, nothing was pushed"
+                            echo
+                            echo "Rebasing the postgres branch from Kimai ${CURRENT} on ${LATEST} failed in these files:"
+                            echo
+                            git diff --name-only --diff-filter=U | sed 's/^/- /'
+                            echo
+                            echo "Do the rebase locally (see POSTGRESQL-FORK.md), push the postgres branch, then run this workflow again."
+                        } >> "$GITHUB_STEP_SUMMARY"
+                        git rebase --abort
+                        echo "::error::Rebase conflict, see the job summary"
+                        exit 1
+                    fi
+
+                    {
+                        echo "Rebased without conflict. New migrations:"
+                        echo
+                        git diff --name-only "${CURRENT}" "${LATEST}" -- migrations/ | sed 's/^/- /'
+                        echo
+                        echo "New routes with a parameter but without Identifier::ROUTE_REQUIREMENT (check them):"
+                        echo
+                        git diff "${CURRENT}" "${LATEST}" -- src/API src/Controller | grep '^+.*#\[Route(.*{' | grep -v ROUTE_REQUIREMENT | sed 's/^+ */- `/; s/$/`/' || true
+                    } >> "$GITHUB_STEP_SUMMARY"
+
+            -   name: Setup PHP
+                if: steps.versions.outputs.rebase == 'true'
+                uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+                with:
+                    php-version: '8.5'
+                    coverage: none
+                    extensions: ctype, gd, iconv, intl, ldap, mbstring, pdo_pgsql, xml, zip
+                env:
+                    fail-fast: true
+
+            -   name: Database connection
+                if: steps.versions.outputs.rebase == 'true'
+                env:
+                    PG_PORT: ${{ job.services.postgres.ports['5432'] }}
+                run: echo "DATABASE_URL=postgresql://postgres:kimai@127.0.0.1:${PG_PORT}/kimai?serverVersion=18&charset=utf8" >> "$GITHUB_ENV"
+
+            -   name: Install the current version on PostgreSQL
+                if: steps.versions.outputs.rebase == 'true'
+                env:
+                    OLD_HEAD: ${{ steps.rebase.outputs.old_head }}
+                run: |
+                    git checkout --detach "${OLD_HEAD}"
+                    composer install --no-interaction --no-progress
+                    bin/console kimai:install -n --no-cache
+
+            -   name: Upgrade to the rebased branch (runs the new migrations on PostgreSQL)
+                if: steps.versions.outputs.rebase == 'true'
+                run: |
+                    git checkout postgres
+                    rm -rf var/cache/*
+                    composer install --no-interaction --no-progress
+                    bin/console kimai:install -n --no-cache
+                    bin/console doctrine:schema:validate -n
+                    bin/console doctrine:migrations:up-to-date -n
+
+            -   name: Push the candidate branch
+                if: steps.versions.outputs.rebase == 'true'
+                run: |
+                    git push --force origin postgres:postgres-candidate
+                    echo "Pushed to postgres-candidate: the Tests workflow runs now, postgres-release.yaml publishes the release when it passes." >> "$GITHUB_STEP_SUMMARY"
