@@ -1,0 +1,93 @@
+name: 'PostgreSQL fork: release'
+
+# Fork only. Publishes a release of the postgres branch, then starts the Docker builds:
+# - automatically, when the "Tests" workflow passed on postgres-candidate (pushed by postgres-sync.yaml):
+#   the postgres branch is moved to the tested commit first;
+# - manually ("Run workflow"), for the current postgres branch, e.g. after a manual rebase or a fix.
+#
+# The release is named <Kimai version>-postgres (2.75.0-postgres), then -postgres.2, -postgres.3 ... for later
+# releases on the same Kimai version. It is marked as latest: fouteox/docker-kimai builds the latest release.
+#
+# Requires the secret SYNC_TOKEN, see POSTGRESQL-FORK.md.
+
+on:
+    workflow_dispatch:
+    workflow_run:
+        workflows: ['Tests']
+        types: [completed]
+        branches: [postgres-candidate]
+
+concurrency:
+    group: postgres-release
+    cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+    release:
+        name: Release
+        runs-on: ubuntu-latest
+        if: github.repository != 'kimai/kimai' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+        permissions:
+            contents: read
+        steps:
+            -   name: Clone
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                with:
+                    ref: postgres
+                    fetch-depth: 0
+                    token: ${{ secrets.SYNC_TOKEN }}
+
+            -   name: Move the postgres branch to the tested candidate
+                if: github.event_name == 'workflow_run'
+                env:
+                    TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+                run: |
+                    git fetch origin postgres-candidate
+                    if [ "$(git rev-parse origin/postgres-candidate)" != "${TESTED_SHA}" ]; then
+                        echo "::error::postgres-candidate changed since it was tested, nothing was published"
+                        exit 1
+                    fi
+                    # fails if somebody pushed to postgres in the meantime
+                    git push --force-with-lease="postgres:$(git rev-parse origin/postgres)" origin "${TESTED_SHA}:refs/heads/postgres"
+                    git checkout --detach "${TESTED_SHA}"
+
+            -   name: Create the release
+                id: release
+                env:
+                    GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+                    REPOSITORY: ${{ github.repository }}
+                run: |
+                    sha=$(git rev-parse HEAD)
+                    version=$(sed -n "s/.*public const VERSION = '\(.*\)';.*/\1/p" src/Constants.php)
+
+                    git fetch --tags --force origin
+                    for existing in $(git tag --points-at "$sha" "${version}-postgres*"); do
+                        echo "This commit is already released as ${existing}." >> "$GITHUB_STEP_SUMMARY"
+                        echo "tag=${existing}" >> "$GITHUB_OUTPUT"
+                        exit 0
+                    done
+
+                    tag="${version}-postgres"
+                    n=1
+                    while git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; do
+                        n=$((n + 1))
+                        tag="${version}-postgres.${n}"
+                    done
+
+                    gh release create "$tag" --repo "$REPOSITORY" --target "$sha" --latest \
+                        --title "$tag" \
+                        --notes "Kimai ${version} with PostgreSQL support (branch postgres, commit ${sha}). See POSTGRESQL-FORK.md."
+                    echo "Released ${tag} (commit ${sha})." >> "$GITHUB_STEP_SUMMARY"
+                    echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+            -   name: Start the Docker builds
+                env:
+                    GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+                    REPOSITORY: ${{ github.repository }}
+                    OWNER: ${{ github.repository_owner }}
+                    TAG: ${{ steps.release.outputs.tag }}
+                run: |
+                    gh api -X POST "repos/${REPOSITORY}/actions/workflows/docker-postgres.yaml/dispatches" -f ref=postgres
+                    gh api -X POST "repos/${OWNER}/docker-kimai/dispatches" -f event_type=kimai-release -f "client_payload[release]=${TAG}"
+                    echo "Started docker-postgres.yaml and ${OWNER}/docker-kimai." >> "$GITHUB_STEP_SUMMARY"
