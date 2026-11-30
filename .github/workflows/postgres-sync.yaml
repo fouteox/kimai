@@ -7,7 +7,7 @@ name: 'PostgreSQL fork: sync with Kimai release'
 # 3. pushes the result to the postgres-candidate branch, which runs the full test suite ("Tests" workflow).
 # When the tests pass, postgres-release.yaml updates the postgres branch and creates the release.
 #
-# Requires the secret SYNC_TOKEN, see POSTGRESQL-FORK.md.
+# Requires the GitHub App described in POSTGRESQL-FORK.md (variable SYNC_APP_CLIENT_ID, secret SYNC_APP_PRIVATE_KEY).
 
 on:
     workflow_dispatch:
@@ -45,12 +45,23 @@ jobs:
             APP_SECRET: postgres-sync-upgrade-test
             MAILER_URL: null://localhost
         steps:
+            -   name: Token of the sync GitHub App
+                id: app-token
+                uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+                with:
+                    client-id: ${{ vars.SYNC_APP_CLIENT_ID }}
+                    private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
+                    owner: ${{ github.repository_owner }}
+                    repositories: kimai
+                    permission-contents: write
+                    permission-workflows: write
+
             -   name: Clone the postgres branch
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
                 with:
                     ref: postgres
                     fetch-depth: 0
-                    token: ${{ secrets.SYNC_TOKEN }}
+                    token: ${{ steps.app-token.outputs.token }}
 
             -   name: Find versions
                 id: versions
