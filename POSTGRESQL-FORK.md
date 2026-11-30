@@ -24,6 +24,11 @@ Images pour `linux/amd64` et `linux/arm64`. Pour la production, utilisez un tag 
 
 Si la release Kimai a changé depuis la dernière reconstruction de la branche, le workflow affiche un avertissement dans le résumé du run.
 
+### Image au format linuxserver.io
+
+Le fork [fouteox/docker-kimai](https://github.com/fouteox/docker-kimai) construit l'image linuxserver.io sans la modifier (s6, `/config`, `PUID`/`PGID`, ports 80/443), avec seulement deux changements : le code vient de la **dernière release GitHub de ce dépôt** au lieu de kimai/kimai, et `php85-pdo_pgsql` est installé.
+Elle est publiée en `ghcr.io/fouteox/kimai-linuxserver:latest` et `:<release>`. Avec elle, mettez le port dans `DATABASE_URL` (`…@postgres:5432/kimai…`) : son script attend la base sur 3306 quand l'URL n'en a pas.
+
 L'image s'utilise comme l'image officielle `kimai/kimai2`, seul `DATABASE_URL` change :
 
 ```
@@ -117,6 +122,7 @@ git rebase $NEW
 
 - Poussez (`git push --force-with-lease origin postgres`). La CI du fork lance les tests MySQL et PostgreSQL 18 / 19 sur la branche. Attendez qu'elle soit verte.
 - Lancez le workflow Docker (« Run workflow »), qui publie aussi le tag `NEW-apache`.
+- Créez une release GitHub sur ce dépôt depuis la branche `postgres`, avec le tag `NEW-postgres` (par exemple `2.75.0-postgres`), marquée « latest ». Puis lancez « Build image (Kimai with PostgreSQL) » dans fouteox/docker-kimai, qui construit cette release.
 - **Testez la mise à jour sur une copie** avant la production : restaurez la dernière sauvegarde dans une base `kimai_test`, démarrez la nouvelle image dessus et vérifiez qu'elle démarre (les migrations tournent au démarrage).
 - Si quelque chose tourne mal : `git reset --hard backup/postgres-$OLD` et repoussez.
 
