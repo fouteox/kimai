@@ -1,6 +1,6 @@
 name: 'PostgreSQL fork: release'
 
-# Fork only. Publishes a release of the postgres branch, then starts the Docker builds:
+# Fork only. Publishes a release of the postgres branch, then starts the Docker build in fouteox/docker-kimai:
 # - automatically, when the "Tests" workflow passed on postgres-candidate (pushed by postgres-sync.yaml):
 #   the postgres branch is moved to the tested commit first;
 # - manually ("Run workflow"), for the current postgres branch, e.g. after a manual rebase or a fix.
@@ -8,7 +8,7 @@ name: 'PostgreSQL fork: release'
 # The release is named <Kimai version>-postgres (2.75.0-postgres), then -postgres.2, -postgres.3 ... for later
 # releases on the same Kimai version. It is marked as latest: fouteox/docker-kimai builds the latest release.
 #
-# Requires the secret SYNC_TOKEN, see POSTGRESQL-FORK.md.
+# Requires the GitHub App described in POSTGRESQL-FORK.md (variable SYNC_APP_CLIENT_ID, secret SYNC_APP_PRIVATE_KEY).
 
 on:
     workflow_dispatch:
@@ -31,12 +31,23 @@ jobs:
         permissions:
             contents: read
         steps:
+            -   name: Token of the sync GitHub App
+                id: app-token
+                uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+                with:
+                    client-id: ${{ vars.SYNC_APP_CLIENT_ID }}
+                    private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
+                    owner: ${{ github.repository_owner }}
+                    repositories: kimai,docker-kimai
+                    permission-contents: write
+                    permission-workflows: write
+
             -   name: Clone
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
                 with:
                     ref: postgres
                     fetch-depth: 0
-                    token: ${{ secrets.SYNC_TOKEN }}
+                    token: ${{ steps.app-token.outputs.token }}
 
             -   name: Move the postgres branch to the tested candidate
                 if: github.event_name == 'workflow_run'
@@ -55,7 +66,7 @@ jobs:
             -   name: Create the release
                 id: release
                 env:
-                    GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+                    GH_TOKEN: ${{ steps.app-token.outputs.token }}
                     REPOSITORY: ${{ github.repository }}
                 run: |
                     sha=$(git rev-parse HEAD)
@@ -81,13 +92,11 @@ jobs:
                     echo "Released ${tag} (commit ${sha})." >> "$GITHUB_STEP_SUMMARY"
                     echo "tag=${tag}" >> "$GITHUB_OUTPUT"
 
-            -   name: Start the Docker builds
+            -   name: Start the Docker build
                 env:
-                    GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
-                    REPOSITORY: ${{ github.repository }}
+                    GH_TOKEN: ${{ steps.app-token.outputs.token }}
                     OWNER: ${{ github.repository_owner }}
                     TAG: ${{ steps.release.outputs.tag }}
                 run: |
-                    gh api -X POST "repos/${REPOSITORY}/actions/workflows/docker-postgres.yaml/dispatches" -f ref=postgres
                     gh api -X POST "repos/${OWNER}/docker-kimai/dispatches" -f event_type=kimai-release -f "client_payload[release]=${TAG}"
-                    echo "Started docker-postgres.yaml and ${OWNER}/docker-kimai." >> "$GITHUB_STEP_SUMMARY"
+                    echo "Started the image build in ${OWNER}/docker-kimai." >> "$GITHUB_STEP_SUMMARY"
