@@ -19,7 +19,6 @@ Le workflow [`docker-postgres.yaml`](.github/workflows/docker-postgres.yaml) pub
 | `ghcr.io/fouteox/kimai:latest`, `:apache` | Apache + PHP, dernière construction |
 | `ghcr.io/fouteox/kimai:2.74.0`, `:2.74.0-apache` | Apache + PHP, figé sur une version de Kimai |
 | `ghcr.io/fouteox/kimai:fpm`, `:2.74.0-fpm` | PHP-FPM seul (à placer derrière nginx) |
-| `ghcr.io/fouteox/kimai:lsio`, `:2.74.0-lsio` | Même format que l'image linuxserver.io (voir plus bas) |
 
 Images pour `linux/amd64` et `linux/arm64`. Pour la production, utilisez un tag de version (`2.74.0-apache`) plutôt que `latest`, et changez-le volontairement après avoir lu la procédure de mise à jour.
 
@@ -30,14 +29,6 @@ L'image s'utilise comme l'image officielle `kimai/kimai2`, seul `DATABASE_URL` c
 ```
 DATABASE_URL=postgresql://kimai:MOT_DE_PASSE@postgres:5432/kimai?serverVersion=18&charset=utf8
 ```
-
-### Variante au format linuxserver.io
-
-Les tags `lsio` reprennent l'image [linuxserver/kimai](https://github.com/linuxserver/docker-kimai) : même image de base (Alpine, nginx, PHP-FPM, s6), même script de démarrage (fichiers dans `.docker/lsio/root`, licence GPL-3.0), volume `/config`, `PUID` / `PGID`, ports 80 / 443.
-Deux différences : l'extension `pdo_pgsql` est installée, et le code vient de cette branche au lieu de la release officielle.
-L'attente de la base au démarrage utilise le port 5432 par défaut pour une URL `postgresql://`.
-Pour passer de `lscr.io/linuxserver/kimai` à cette image, il suffit de changer l'image et `DATABASE_URL` ; le volume `/config` (avec `local.yaml`) reste le même.
-Après un rebase, comparez `.docker/lsio` avec le dépôt linuxserver/docker-kimai pour reprendre leurs éventuelles corrections.
 
 Prérequis du serveur : PostgreSQL 18 ou plus, compilé avec ICU (c'est le cas des images Docker officielles `postgres` et de CloudNativePG).
 Au démarrage, le conteneur lance `kimai:install` : sur une base vide, il crée le schéma, la collation `kimai_unicode_ci` et marque les anciennes migrations comme exécutées ; sur une base existante, il exécute les nouvelles migrations.
